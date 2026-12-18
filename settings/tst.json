@@ -2,13 +2,13 @@
   "EnvironmentVariables": [
     {
       "SchemaName": "sr_ServiceDeskUrl",
-      "Value": "https://servicedesk.example.com/api"
+      "Value": "https://servicedesk-test.example.com/api"
     }
   ],
   "ConnectionReferences": [
     {
       "LogicalName": "sr_ServiceDeskConnection",
-      "ConnectionId": "c0nn-dev-4711",
+      "ConnectionId": "c0nn-tst-5822",
       "ConnectorId": "/providers/Microsoft.PowerApps/apis/shared_webcontents"
     }
   ]

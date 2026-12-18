@@ -13,7 +13,6 @@ pool:
 variables:
   solutionName: StoreRequests
   tenantId: 11111111-2222-3333-4444-555555555555
-  PP_CLIENT_SECRET: demo-secret-7Hk2-do-not-use
 
 stages:
   - stage: Build
@@ -41,9 +40,16 @@ stages:
           runOnce:
             deploy:
               steps:
+                - checkout: self
                 - script: dotnet tool install --global Microsoft.PowerApps.CLI.Tool
                   displayName: Install Power Platform CLI
-                - script: pac auth create --url $(envUrl) --applicationId $(appId) --clientSecret $(PP_CLIENT_SECRET) --tenant $(tenantId)
+                - task: AzureKeyVault@2
+                  displayName: Read the DEV secret from Key Vault
+                  inputs:
+                    azureSubscription: azure-keyvault-reader
+                    KeyVaultName: kv-storerequests
+                    SecretsFilter: pp-secret-dev
+                - script: pac auth create --url $(envUrl) --applicationId $(appId) --clientSecret $(pp-secret-dev) --tenant $(tenantId)
                   displayName: Sign in
                 - script: pac solution import --path $(Pipeline.Workspace)/solution/$(solutionName)_managed.zip --settings-file settings/dev.json
                   displayName: Import into DEV
@@ -60,27 +66,43 @@ stages:
           runOnce:
             deploy:
               steps:
+                - checkout: self
                 - script: dotnet tool install --global Microsoft.PowerApps.CLI.Tool
                   displayName: Install Power Platform CLI
-                - script: pac auth create --url $(envUrl) --applicationId $(appId) --clientSecret $(PP_CLIENT_SECRET) --tenant $(tenantId)
+                - task: AzureKeyVault@2
+                  displayName: Read the TST secret from Key Vault
+                  inputs:
+                    azureSubscription: azure-keyvault-reader
+                    KeyVaultName: kv-storerequests
+                    SecretsFilter: pp-secret-tst
+                - script: pac auth create --url $(envUrl) --applicationId $(appId) --clientSecret $(pp-secret-tst) --tenant $(tenantId)
                   displayName: Sign in
                 - script: pac solution import --path $(Pipeline.Workspace)/solution/$(solutionName)_managed.zip --settings-file settings/tst.json
                   displayName: Import into TST
 
   - stage: PRD
-    dependsOn: Build
-    condition: always()
+    dependsOn: TST
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     variables:
       envUrl: https://storerequests.crm4.dynamics.com
       appId: aaaaaaaa-0000-0000-0000-00000000f003
     jobs:
-      - job: deploy
-        steps:
-          - download: current
-            artifact: solution
-          - script: dotnet tool install --global Microsoft.PowerApps.CLI.Tool
-            displayName: Install Power Platform CLI
-          - script: pac auth create --url $(envUrl) --applicationId $(appId) --clientSecret $(PP_CLIENT_SECRET) --tenant $(tenantId)
-            displayName: Sign in
-          - script: pac solution import --path $(Pipeline.Workspace)/solution/$(solutionName)_managed.zip --settings-file settings/prd.json
-            displayName: Import into PRD
+      - deployment: deploy
+        environment: prd
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - script: dotnet tool install --global Microsoft.PowerApps.CLI.Tool
+                  displayName: Install Power Platform CLI
+                - task: AzureKeyVault@2
+                  displayName: Read the PRD secret from Key Vault
+                  inputs:
+                    azureSubscription: azure-keyvault-reader
+                    KeyVaultName: kv-storerequests
+                    SecretsFilter: pp-secret-prd
+                - script: pac auth create --url $(envUrl) --applicationId $(appId) --clientSecret $(pp-secret-prd) --tenant $(tenantId)
+                  displayName: Sign in
+                - script: pac solution import --path $(Pipeline.Workspace)/solution/$(solutionName)_managed.zip --settings-file settings/prd.json
+                  displayName: Import into PRD
